@@ -1,0 +1,32 @@
+
+AccessToken
+  issues a token whose plaintext is never stored
+  authenticates only the exact issued plaintext
+  rejects unknown scopes at creation
+  treats a revoked token as inactive even before expiry
+  treats an expired token as inactive even if never revoked
+  reports exactly the scopes it was issued, not more
+
+Device
+  generates a unique identity and secret key on creation
+  issues envelopes with a strictly increasing counter
+  signs each envelope so that changing any field invalidates the signature
+  persists the counter across reloads so a restart cannot rewind it
+
+Console read model
+  reports only the scopes currently backed by an active token
+
+OAuth token issuance and scope enforcement
+  issues a token for a valid client credential pair
+  rejects a wrong client secret
+  rejects a scope that is not on the known list
+  records the issuance in the audit log
+  scope enforcement on the command endpoint
+    allows a command with device:command scope
+    forbids a command when the token only has device:read
+    rejects an unauthenticated request outright
+    records every command issuance in the audit trail exposed to the console
+
+Finished in 3.94 seconds (files took 1.47 seconds to load)
+19 examples, 0 failures
+

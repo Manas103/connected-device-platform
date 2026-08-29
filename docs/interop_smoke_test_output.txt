@@ -1,0 +1,10 @@
+rails pid=1056 port=37667
+envelope from rails: {"device_id":"dev_9d42d2d22d176369","command":"unlock","counter":1,"expires_at":1788031670,"signature":"b37adbac0348872f712720c6268dcde68ae00000059403b6f0d6a96cf9708c04"}
+agent pid=1257 port=39301
+--- first delivery ---
+{"accepted":true}
+
+--- exact replay ---
+{"accepted":false,"reason":"replayed_or_stale_counter"}
+
+both processes stopped

@@ -1,0 +1,12 @@
+device agent attack benchmark
+machine: WSL2 Ubuntu 22.04, Go go1.23.4
+corpus: 100 legitimate + 4000 adversarial envelopes over real HTTP to a loopback server
+elapsed: 533.46446ms (4100 requests)
+
+  replayed      0/ 1333 accepted
+  expired       0/ 1333 accepted
+  forged        0/ 1334 accepted
+  legit       100/  100 accepted (positive control)
+
+RESULT: the Go device agent accepted 0 of 4000 replayed, expired and forged envelopes
+RESULT: the Go device agent accepted 100 of 100 legitimate envelopes (positive control)

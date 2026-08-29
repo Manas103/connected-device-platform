@@ -1,0 +1,6 @@
+assets by status 191 KiB [cached] 1 asset
+asset index.html 207 bytes [compared for emit] [minimized]
+orphan modules 571 KiB [orphan] 10 modules
+runtime modules 390 bytes 1 module
+./src/index.jsx + 10 modules 571 KiB [built] [code generated]
+webpack 5.110.1 compiled successfully in 2037 ms

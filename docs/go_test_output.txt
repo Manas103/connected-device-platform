@@ -1,0 +1,25 @@
+?   	connected-device-platform/device-agent/cmd/agent	[no test files]
+?   	connected-device-platform/device-agent/cmd/attackbench	[no test files]
+=== RUN   TestAcceptsAFreshValidEnvelope
+--- PASS: TestAcceptsAFreshValidEnvelope (0.00s)
+=== RUN   TestRejectsExactReplay
+--- PASS: TestRejectsExactReplay (0.00s)
+=== RUN   TestRejectsAStaleLowerCounterEvenIfNeverSeenExactly
+--- PASS: TestRejectsAStaleLowerCounterEvenIfNeverSeenExactly (0.00s)
+=== RUN   TestRejectsAnExpiredEnvelope
+--- PASS: TestRejectsAnExpiredEnvelope (0.00s)
+=== RUN   TestRejectsATamperedCommandDespiteAValidOriginalSignature
+--- PASS: TestRejectsATamperedCommandDespiteAValidOriginalSignature (0.00s)
+=== RUN   TestRejectsAnEnvelopeSignedWithTheWrongKey
+--- PASS: TestRejectsAnEnvelopeSignedWithTheWrongKey (0.00s)
+=== RUN   TestRejectsAnEnvelopeForAnUnprovisionedDevice
+--- PASS: TestRejectsAnEnvelopeForAnUnprovisionedDevice (0.00s)
+=== RUN   TestCounterAdvancesOnlyOnAcceptance
+--- PASS: TestCounterAdvancesOnlyOnAcceptance (0.00s)
+=== RUN   TestConcurrentEnvelopesForOneDeviceNeverDoubleAccept
+--- PASS: TestConcurrentEnvelopesForOneDeviceNeverDoubleAccept (0.00s)
+=== RUN   TestDiffersAgainstReferenceOverRandomSequences
+--- PASS: TestDiffersAgainstReferenceOverRandomSequences (0.14s)
+PASS
+ok  	connected-device-platform/device-agent/internal/agent	(cached)
+?   	connected-device-platform/device-agent/internal/attack	[no test files]
