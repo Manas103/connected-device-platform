@@ -1,0 +1,38 @@
+?   	connected-device-platform/webhook-delivery/cmd/deliverybench	[no test files]
+?   	connected-device-platform/webhook-delivery/cmd/dispatcher	[no test files]
+?   	connected-device-platform/webhook-delivery/cmd/forgerybench	[no test files]
+?   	connected-device-platform/webhook-delivery/cmd/replayapi	[no test files]
+=== RUN   TestNextDelayDoublesUntilTheCap
+--- PASS: TestNextDelayDoublesUntilTheCap (0.00s)
+=== RUN   TestNextDelayNeverExceedsTheCap
+--- PASS: TestNextDelayNeverExceedsTheCap (0.00s)
+=== RUN   TestNextDelayIsMonotonicallyNondecreasing
+--- PASS: TestNextDelayIsMonotonicallyNondecreasing (0.00s)
+=== RUN   TestMerchantEndpointAppliesTheSideEffectExactlyOnceAcrossThreeDeliveriesOfTheSameEvent
+--- PASS: TestMerchantEndpointAppliesTheSideEffectExactlyOnceAcrossThreeDeliveriesOfTheSameEvent (0.00s)
+=== RUN   TestMerchantEndpointRejectsABadSignatureWithoutApplyingAnySideEffect
+--- PASS: TestMerchantEndpointRejectsABadSignatureWithoutApplyingAnySideEffect (0.00s)
+=== RUN   TestMerchantEndpointDropsTheResponseAtRoughlyTheConfiguredRateWhileStillApplyingTheSideEffect
+--- PASS: TestMerchantEndpointDropsTheResponseAtRoughlyTheConfiguredRateWhileStillApplyingTheSideEffect (0.00s)
+=== RUN   TestDispatcherDeliversAfterTransientFailuresWithBackoff
+--- PASS: TestDispatcherDeliversAfterTransientFailuresWithBackoff (0.07s)
+=== RUN   TestDispatcherMovesAnAlwaysFailingEventToTheDeadLetterQueue
+--- PASS: TestDispatcherMovesAnAlwaysFailingEventToTheDeadLetterQueue (0.06s)
+=== RUN   TestDispatcherEnqueueAndDueEventsRoundTrip
+--- PASS: TestDispatcherEnqueueAndDueEventsRoundTrip (0.03s)
+=== RUN   TestVerifyAcceptsAFreshLegitimateSignature
+--- PASS: TestVerifyAcceptsAFreshLegitimateSignature (0.00s)
+=== RUN   TestVerifyRejectsAWrongSecret
+--- PASS: TestVerifyRejectsAWrongSecret (0.00s)
+=== RUN   TestVerifyRejectsATamperedPayloadWithTheOriginalSignature
+--- PASS: TestVerifyRejectsATamperedPayloadWithTheOriginalSignature (0.00s)
+=== RUN   TestVerifyRejectsASignatureOlderThanTolerance
+--- PASS: TestVerifyRejectsASignatureOlderThanTolerance (0.00s)
+=== RUN   TestVerifyRejectsASignatureFromTheFuture
+--- PASS: TestVerifyRejectsASignatureFromTheFuture (0.00s)
+=== RUN   TestVerifyAcceptsExactlyAtTheToleranceBoundary
+--- PASS: TestVerifyAcceptsExactlyAtTheToleranceBoundary (0.00s)
+=== RUN   TestVerifyRejectsAMalformedHeader
+--- PASS: TestVerifyRejectsAMalformedHeader (0.00s)
+PASS
+ok  	connected-device-platform/webhook-delivery/internal/webhook	1.179s

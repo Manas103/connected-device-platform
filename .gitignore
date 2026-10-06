@@ -37,8 +37,9 @@ console/node_modules/
 console/dist/
 console/coverage/
 
-# Go (device-agent/)
+# Go (device-agent/, webhook-delivery/)
 device-agent/*.exe
+webhook-delivery/*.exe
 /tmp/cdp_agent
 
 # Editors / OS

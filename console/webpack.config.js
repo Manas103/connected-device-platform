@@ -37,6 +37,10 @@ module.exports = (env, argv) => ({
         context: ["/oauth", "/console", "/devices", "/applications"],
         target: process.env.API_ORIGIN || "http://localhost:3000",
       },
+      {
+        context: ["/webhooks"],
+        target: process.env.WEBHOOK_API_ORIGIN || "http://localhost:4100",
+      },
     ],
   },
 });

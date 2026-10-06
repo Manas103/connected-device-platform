@@ -1,0 +1,11 @@
+enqueueing 250000 events...
+enqueued in 1.863411458s
+
+webhook delivery benchmark
+machine: WSL2 Ubuntu 22.04, Go go1.23.4
+250000 events, 43 dispatch rounds, 30% injected per-attempt endpoint failure, logical clock, wall time 5m18.630957618s
+
+RESULT: 250000 of 250000 events eventually delivered through a 30% injected endpoint failure rate
+RESULT: 0 events exhausted 15 attempts and were moved to the dead-letter queue
+RESULT: 75153 of 250000 events were genuinely redelivered (received by the merchant endpoint more than once)
+RESULT: 0 duplicate side effects on a consumer deduplicating on event id

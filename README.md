@@ -9,6 +9,16 @@ agent that never talks to Rails. Every number below was measured on this
 machine, not targeted: the 0-of-4,000 result is the actual output of a real
 HTTP benchmark against a real running agent, included verbatim in `docs/`.
 
+**Extended (Oct. 2026) with signed outbound webhook delivery**: a Go
+dispatcher backed by Postgres (system of record) and Redis (retry
+schedule) signs every outbound event with a timestamped HMAC-SHA256
+header compared in constant time, retries a failing delivery on
+exponential backoff into a dead-letter queue, and a React replay console
+shows any event's full attempt history and can resend it. The numbers
+below for this extension are measured the same way as the rest of this
+repo: real HTTP to a real running merchant endpoint, real Postgres, real
+Redis, raw output in `docs/`.
+
 ## Why this exists
 
 This is a miniature of the device-authentication and command-signing pattern
@@ -18,6 +28,15 @@ per-device enrolled key, not the OAuth token, is what actually authorizes an
 action. The project asks a narrow, checkable question: can a token that is
 merely valid ever get an unsigned or forged command past the device, and can
 an attacker who has no key ever get anything past it either.
+
+**The webhook extension exists because Stripe documents its outbound event
+delivery mechanism in public, exact detail**: the `Stripe-Signature`
+header's `t=`/`v1=` shape, HMAC-SHA256 over the timestamp concatenated with
+the raw payload, a 5-minute tolerance window, at-least-once delivery with
+exponential backoff, and an explicit statement that event ordering is not
+guaranteed so consumers should dedupe on event id rather than trust
+arrival order. Building to that published spec, rather than inventing a
+scheme, makes every claim below checkable against the real thing.
 
 ## What this is, and is not
 
@@ -38,12 +57,32 @@ an attacker who has no key ever get anything past it either.
   the Go agent over HTTP (`scripts/interop_smoke_test.sh`, output in
   `docs/interop_smoke_test_output.txt`), the same way a real backend would
   relay a signed command out to a real device over an untrusted network.
+- **The delivery benchmark's wall-clock backoff is simulated, the HTTP and
+  storage are not.** 250,000 events is more retries than this machine
+  should spend real minutes sleeping through exponential backoff for; the
+  dispatcher's `Clock` is a logical clock the benchmark advances directly
+  to the next due retry instead of sleeping (see `internal/webhook/clock.go`).
+  Every delivery attempt is still a real HTTP POST to a real `httptest`
+  server, and every attempt, delivery and dead letter is still a real row
+  in a real local Postgres database.
+- **The injected endpoint failure is a dropped response, not a rejected
+  request.** `MerchantEndpoint` applies the event's side effect and then,
+  for the configured failure fraction, hijacks the connection and closes it
+  without writing anything back. That is what makes the dedup measurement
+  real: the dispatcher retries believing the delivery failed, while the
+  side effect already happened on an earlier attempt.
+- **Expired and replayed are the same check, on purpose.** Stripe's own
+  signature scheme has no per-delivery nonce; a timestamp outside the
+  5-minute tolerance is rejected whether it is late because of an honest
+  delay or because an attacker captured and resent it later. True replay
+  protection is the receiver's event-id dedup, measured separately.
 - **Machine and toolchain.** WSL2 Ubuntu 22.04 on Windows 11, 8 physical / 16
   logical cores. Ruby 3.0.2 with Rails 7.1.6 and PostgreSQL 14.24. Go 1.23.4.
   Node.js 20.20.2 with Webpack 5.110.1 and Vitest 4.1.11 for the console.
-  RSpec 6.1.5 for the backend. All numbers below are single-run, cold to warm
-  process measurements on this machine; no GPU is involved anywhere in this
-  project.
+  RSpec 6.1.5 for the backend. PostgreSQL 14.24 and Redis 6.0.16 (native WSL2
+  services, not containers) back the webhook extension. All numbers below
+  are single-run, cold to warm process measurements on this machine; no GPU
+  is involved anywhere in this project.
 
 ## Architecture
 
@@ -77,6 +116,20 @@ connected-device-platform/
     cmd/attackbench/main.go        # the benchmark behind the resume claim
   docs/                           # raw output from every run below
   scripts/interop_smoke_test.sh  # Rails issues a real envelope, Go agent verifies it
+  webhook-delivery/               # independent Go module, the webhook side
+    internal/webhook/
+      signature.go                # Sign/Verify: Stripe-Signature shape, constant-time compare
+      backoff.go                   # exponential backoff schedule, MaxAttempts before dead-letter
+      clock.go                      # Clock interface: RealClock vs. the benchmark's LogicalClock
+      store.go                       # Postgres: events, attempts, delivered, dead_letters
+      consumer.go                     # MerchantEndpoint: verifies, dedupes, injects failure
+      dispatcher.go                    # Redis-scheduled retries, real HTTP delivery attempts
+    cmd/dispatcher/main.go          # the long-running production shape (real wall clock)
+    cmd/deliverybench/main.go        # the 250,000-event eventual-delivery benchmark
+    cmd/forgerybench/main.go          # the 4,000-delivery forged/expired/replayed benchmark
+    cmd/replayapi/main.go              # JSON API behind the React replay console
+  console/
+    src/WebhookReplayConsole.jsx    # event list, attempt history, resend
 ```
 
 **Why two independent implementations of the anti-replay check.** `Verifier`
@@ -109,6 +162,28 @@ It exists to answer "what can this application currently do and how did it
 get that", which is the honest shape of an audit surface: something you look
 at, not something you use to grant yourself more access.
 
+**Why the webhook replay console's one write action re-enqueues instead of
+replaying client-side.** `POST /webhooks/events/:id/resend` clears the
+event's terminal state in Postgres and re-enqueues it in Redis for a fresh
+delivery attempt through the same dispatcher path every other delivery
+takes, rather than the console constructing and sending its own HTTP
+request. A merchant resending a webhook should get the exact same signing,
+retry and dedup guarantees as the original send, not a special case.
+
+**Why `Dispatcher.Attempt` increments the attempt counter in Redis before
+making the HTTP call.** The counter has to survive the attempt regardless
+of whether the call times out, panics, or the process is killed mid-flight;
+incrementing first and persisting the Postgres attempt record after means a
+crash can at worst double-count an attempt, never lose one, which is the
+safer direction to be wrong in for a retry budget.
+
+**Why `MerchantEndpoint` locks around both the failure-rate coin flip and
+the side-effect map.** The benchmark drives it with up to 64 concurrent
+goroutines; without the lock, two concurrent deliveries for the same event
+id could both observe `sideEffects[id] == 0` and both apply the side
+effect, which would make the dedup measurement meaningless under real
+concurrency instead of merely sequential.
+
 ## Validation
 
 - **RSpec, 19 examples, 0 failures**, covering token issuance and digesting,
@@ -130,6 +205,20 @@ at, not something you use to grant yourself more access.
   `docs/interop_smoke_test_output.txt`.
 - **Production Webpack build**, `npx webpack --mode production`, compiles
   cleanly to a single 191 KiB bundle. Full output: `docs/webpack_build_output.txt`.
+- **Go tests (webhook-delivery), 16 cases, `-race` clean**: the signature
+  scheme's accept/reject matrix including the exact-boundary case, the
+  dispatcher's retry-then-succeed and always-fails-into-dead-letter paths
+  against a real local Postgres and Redis (these integration tests skip,
+  not fail, if either is unreachable), and the merchant endpoint's dedup
+  and signature-rejection behavior. Full output:
+  `webhook-delivery/docs/go_test_output.txt`.
+- **`deliverybench` and `forgerybench`** are themselves the end-to-end
+  validation for the two webhook claims: real HTTP to a real server,
+  counted directly, not sampled. Full output:
+  `webhook-delivery/docs/delivery_benchmark_output.txt` and
+  `webhook-delivery/docs/forgery_benchmark_output.txt`.
+- **Console Vitest, 7 cases** (3 original + 4 new): the webhook console's
+  event list, attempt history, resend action, and fetch-failure path.
 
 ## Findings
 
@@ -169,6 +258,22 @@ identical envelope correctly rejected as `replayed_or_stale_counter`. This is
 the strongest argument in this repo for testing across the process boundary,
 not just within each language's own suite.
 
+**The first full-scale delivery run enqueued 250,000 events one row at a
+time and did not finish in a reasonable amount of time.** The wrong
+hypothesis was that the dispatcher's retry logic itself was slow. The
+measurement that discriminated it: `ps` showed the enqueue loop still
+running, before a single delivery attempt had been made, consuming almost
+no CPU, which meant the bottleneck was round-trip latency, not computation.
+The root cause was `Store.InsertEvent` and `Dispatcher.Enqueue` each
+issuing one Postgres `INSERT` and one Redis `ZADD` per event, 250,000 round
+trips each to services on the same machine. The fix was `InsertEventsBatch`
+(one multi-row `INSERT` per 2,000 events) and `EnqueueBatch` (one pipelined
+`ZADD` per batch): enqueueing 250,000 events dropped from not finishing to
+1.86 seconds (`webhook-delivery/docs/delivery_benchmark_output.txt`). Delivery attempts
+themselves are still one HTTP call and one Postgres insert each, which is
+real per-attempt work the batching does not apply to, and is reflected in
+the run's 5m19s total wall time.
+
 ## Measured results
 
 Machine: WSL2 Ubuntu 22.04 on Windows 11, 8 physical / 16 logical cores, Go
@@ -196,6 +301,33 @@ in 533 ms on loopback).
 
 This does not measure throughput under load or behavior with clock skew
 between backend and device; both are out of scope here (see Limitations).
+
+**The webhook extension's two claims**, Go 1.23.4, PostgreSQL 14.24, Redis
+6.0.16, all native WSL2 services on this machine:
+
+| Delivery benchmark (`deliverybench`) | |
+|---|---|
+| Events enqueued | 250,000 |
+| **Eventually delivered** | **250,000 / 250,000** |
+| Moved to the dead-letter queue | 0 |
+| Genuinely redelivered (received more than once) | 75,153 of 250,000 (30.1%) |
+| Duplicate side effects on those redeliveries | **0** |
+| Injected per-attempt endpoint failure rate | 30% |
+| Wall time (logical clock; see Findings) | 5m18.6s |
+
+| Forgery/replay rejection benchmark (`forgerybench`) | |
+|---|---|
+| Forged, expired or replayed deliveries | 4,000 |
+| **Accepted outside the 5-minute tolerance** | **0 / 4,000** |
+| Legitimate deliveries (positive control) | 100 / 100 |
+| Wall time | 563ms (4,100 requests, real HTTP) |
+
+The 75,153 redelivered figure is what makes the 0-duplicate-side-effects
+result non-vacuous: three in ten events were genuinely delivered more than
+once by this run's own dispatcher, over real HTTP, and the merchant
+endpoint's dedup guard held on every one of them. Full output:
+`webhook-delivery/docs/delivery_benchmark_output.txt` and
+`webhook-delivery/docs/forgery_benchmark_output.txt`.
 
 ## Building and running
 
@@ -229,7 +361,8 @@ Console (requires Node 18+):
 ```
 cd console
 npm install
-npm run start      # webpack-dev-server on :5173, proxies /oauth,/console,/devices,/applications to :3000
+npm run start      # webpack-dev-server on :5173, proxies /oauth,/console,/devices,/applications and
+                   # (new) /webhooks to :3000 and :4100 respectively
 npm test           # vitest
 npm run build      # production bundle to console/dist
 ```
@@ -240,6 +373,20 @@ starts):
 
 ```
 bash scripts/interop_smoke_test.sh
+```
+
+Webhook delivery (requires Go 1.21+, a local PostgreSQL reachable at the
+DSN in each command's `-db-dsn` flag, and a local Redis):
+
+```
+cd webhook-delivery
+go build ./...
+go vet ./...
+go test ./... -v -race    # skips Postgres/Redis-backed tests cleanly if either is unreachable
+go run ./cmd/forgerybench                                   # the 4,000-delivery benchmark
+go run ./cmd/deliverybench -events 250000                   # the 250,000-event benchmark
+go run ./cmd/dispatcher -secret <shared-secret>              # the long-running production shape
+go run ./cmd/replayapi                                        # JSON API for the replay console, :4100
 ```
 
 ## Limitations
@@ -261,3 +408,15 @@ bash scripts/interop_smoke_test.sh
   rotation are all out of scope; the anti-replay design assumes the
   backend's counter and the device's high-water mark never need to be
   reconciled after a device is offline for longer than an envelope's TTL.
+- `cmd/dispatcher` and `cmd/replayapi` are the production shape of this
+  extension but were exercised in this session only through `go build`/
+  `go vet`, not as long-running processes; `deliverybench` and
+  `forgerybench` exercise the same `Dispatcher`, `MerchantEndpoint` and
+  `Verify` code paths directly, over real HTTP, which is where every
+  measured number above actually comes from.
+- The delivery benchmark's 250,000 events are enqueued with a shared
+  secret and a single merchant endpoint, not per-merchant secrets or
+  multiple registered endpoints; the correctness property under test is
+  the retry/dedup mechanism, not multi-tenant routing.
+- No TLS on the webhook side either, for the same reason as the rest of
+  this repo: a local correctness project, not a production deployment.
